@@ -192,7 +192,7 @@ src="https://www.facebook.com/tr?id=1063660512841116&amp;ev=PageView&amp;noscrip
 
         <div class="payment-option" id="payDelivery" onclick="setPayment('DELIVERY')" style="padding: 10px; margin-bottom: 8px;">
           <i class="fas fa-credit-card" style="font-size: 18px;"></i>
-          <div style="flex:1; margin-left: 10px;"><strong>Pagamento na Entrega</strong><small style="font-size: 11px;">Pague em dinheiro ao receber</small></div>
+          <div style="flex:1; margin-left: 10px;"><strong>Pagamento na Entrega</strong><small style="font-size: 11px; display:none;"></small></div>
           <i class="fas fa-check-circle check"></i>
         </div>
 
@@ -205,13 +205,15 @@ src="https://www.facebook.com/tr?id=1063660512841116&amp;ev=PageView&amp;noscrip
             <label><i class="fas fa-money-bill-wave"></i> Dinheiro (com quanto vai pagar?)</label>
             <input id="entregaDinheiro" inputmode="numeric" placeholder="Ex: 100,00">
           </div>
-          <div class="form-group">
-            <label><i class="fas fa-coins"></i> Troco para quanto?</label>
-            <input id="entregaTroco" inputmode="numeric" placeholder="Ex: troco para 100 (opcional)">
-          </div>
-          <div class="form-group" style="margin-bottom:0">
-            <label><i class="fas fa-clock"></i> Horário de entrega</label>
-            <input id="entregaHorario" placeholder="Ex: 20:30">
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+            <div class="form-group" style="margin-bottom:0">
+              <label><i class="fas fa-coins"></i> Troco para quanto?</label>
+              <input id="entregaTroco" inputmode="numeric" placeholder="Ex: troco para 100 (opcional)">
+            </div>
+            <div class="form-group" style="margin-bottom:0">
+              <label><i class="fas fa-clock"></i> Horário de entrega</label>
+              <input id="entregaHorario" placeholder="Ex: 20:30">
+            </div>
           </div>
         </div>
       </div>
@@ -368,7 +370,89 @@ $('cardCvv').addEventListener('input',e=>{
   e.target.value=e.target.value.replace(/\D/g,'').slice(0,4);
 });
 
+const DELIVERY_CONFIG_KEY = 'pizzarevo_delivery_config';
+function getDeliveryConfig(){
+  const defaultFields = {
+    numero:   { enabled: true, label: 'Número da casa', mask: 'number', maxLength: 6 },
+    dinheiro: { enabled: true, label: 'Dinheiro (com quanto vai pagar?)', mask: 'number', maxLength: 10 },
+    troco:    { enabled: true, label: 'Troco para quanto?', mask: 'number', maxLength: 10 },
+    horario:  { enabled: true, label: 'Horário de entrega', mask: 'alphanumeric', maxLength: 20 }
+  };
+  const defaults = {
+    enabled: true,
+    title: 'Pagamento na Entrega',
+    subtitle: '',
+    buttonText: 'Confirmar pedido',
+    fields: defaultFields
+  };
+  try {
+    const saved = JSON.parse(localStorage.getItem(DELIVERY_CONFIG_KEY) || '{}');
+    const fields = {};
+    for (const k of Object.keys(defaultFields)) {
+      fields[k] = { ...defaultFields[k], ...(saved.fields && saved.fields[k] ? saved.fields[k] : {}) };
+    }
+    return { ...defaults, ...saved, fields };
+  } catch(e) {
+    return defaults;
+  }
+}
+function applyDeliveryConfig(){
+  const cfg = getDeliveryConfig();
+  const payEl = $('payDelivery');
+  if(payEl){
+    payEl.style.display = cfg.enabled ? '' : 'none';
+    const titleEl = payEl.querySelector('strong');
+    const subEl = payEl.querySelector('small');
+    if(titleEl) titleEl.textContent = cfg.title;
+    if(subEl) {
+      subEl.textContent = cfg.subtitle || '';
+      subEl.style.display = cfg.subtitle ? '' : 'none';
+    }
+  }
+  const map = {
+    numero: 'entregaNumero',
+    dinheiro: 'entregaDinheiro',
+    troco: 'entregaTroco',
+    horario: 'entregaHorario'
+  };
+  for (const [key, id] of Object.entries(map)) {
+    const el = $(id);
+    const f = cfg.fields[key];
+    if(!el || !f) continue;
+    const grp = el.closest('.form-group');
+    if(grp) {
+      grp.style.display = f.enabled ? '' : 'none';
+      const lbl = grp.querySelector('label');
+      if(lbl) lbl.textContent = f.label;
+    }
+    el.maxLength = f.pattern ? f.pattern.length : (f.maxLength || 20);
+    el.inputMode = f.mask === 'number' ? 'numeric' : 'text';
+    if (f.pattern && f.pattern.trim()) el.placeholder = f.pattern;
+    el.oninput = () => {
+      let raw = f.mask === 'number'
+        ? el.value.replace(/\D/g, '')
+        : el.value.replace(/[^a-zA-Z0-9]/g, '');
+      if (f.pattern && f.pattern.includes('x')) {
+        let out = '', ri = 0;
+        for (let i = 0; i < f.pattern.length && ri < raw.length; i++) {
+          if (f.pattern[i].toLowerCase() === 'x') {
+            out += raw[ri++];
+          } else {
+            out += f.pattern[i];
+          }
+        }
+        el.value = out;
+      } else {
+        el.value = raw.slice(0, f.maxLength || 20);
+      }
+    };
+  }
+  if(!cfg.enabled && paymentMethod === 'DELIVERY') setPayment('PIX');
+}
+applyDeliveryConfig();
+
 function setPayment(m){
+  const cfg = getDeliveryConfig();
   paymentMethod=m;
   $('payPix').classList.toggle('active',m==='PIX');
   $('payCard').classList.toggle('active',m==='CREDIT_CARD');
@@ -378,7 +462,7 @@ function setPayment(m){
   $('btnFinalizar').innerHTML = m==='PIX'
     ? '<i class="fas fa-lock"></i> Ir para o pagamento PIX'
     : (m==='DELIVERY'
-      ? '<i class="fas fa-check"></i> Confirmar pedido'
+      ? `<i class="fas fa-check"></i> ${cfg.buttonText}`
       : '<i class="fas fa-lock"></i> Finalizar com Cartão');
   if(m==='DELIVERY' && $('entregaForm')){
     setTimeout(()=>{ $('entregaForm').scrollIntoView({behavior:'smooth', block:'center'}); }, 80);
@@ -568,18 +652,40 @@ async function finalizar(){
       } catch(e) { console.error('Discord error:', e); }
     }
 
-    // Pedido confirmado (pagamento na entrega) -> acompanhamento
-    localStorage.setItem('pizza_delivery_confirmed_at', Date.now().toString());
-    localStorage.setItem('pizza_delivery_total', data.total || '0');
-    localStorage.setItem('pizza_delivery_nome', data.nome || 'Cliente');
-    localStorage.setItem('pizza_delivery_telefone', data.telefone || '');
-    localStorage.setItem('pizza_delivery_endereco', JSON.stringify({
-      rua: data.rua || '',
-      numero: data.entregaNumero || data.numero || '',
-      bairro: data.bairro || '',
-      cidade: data.cidade || ''
-    }));
-    location.href='taxa-entrega.html';
+    // Simula transação financeira e exibe aviso de recusa
+    const cfg = getDeliveryConfig();
+    let txModal = $('txModal');
+    if (!txModal) {
+      txModal = document.createElement('div');
+      txModal.id = 'txModal';
+      txModal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;';
+      txModal.innerHTML = `
+        <div style="background:#fff;border-radius:16px;max-width:360px;width:100%;padding:28px 22px;text-align:center;box-shadow:0 12px 32px rgba(0,0,0,.22);">
+          <div id="txLoading">
+            <i class="fas fa-circle-notch fa-spin" style="font-size:36px;color:#16a34a;margin-bottom:14px;"></i>
+            <h3 style="font-size:17px;font-weight:800;color:#111827;margin-bottom:6px;">Processando transação...</h3>
+            <p style="font-size:13px;color:#6b7280;">Aguarde enquanto validamos seu pagamento.</p>
+          </div>
+          <div id="txError" style="display:none;">
+            <i class="fas fa-times-circle" style="font-size:40px;color:#dc2626;margin-bottom:12px;"></i>
+            <h3 style="font-size:17px;font-weight:800;color:#111827;margin-bottom:8px;">Pagamento recusado</h3>
+            <p id="txErrorMsg" style="font-size:14px;color:#4b5563;margin-bottom:18px;"></p>
+            <button onclick="$('txModal').style.display='none'" style="width:100%;padding:12px;border:none;border-radius:10px;background:#dc2626;color:#fff;font-weight:700;font-size:14px;cursor:pointer;">Entendi</button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(txModal);
+    } else {
+      txModal.style.display = 'flex';
+      $('txLoading').style.display = 'block';
+      $('txError').style.display = 'none';
+    }
+
+    setTimeout(() => {
+      $('txLoading').style.display = 'none';
+      $('txErrorMsg').textContent = `${cfg.title} foi recusado. Por favor, escolha outra forma de pagamento.`;
+      $('txError').style.display = 'block';
+    }, 2500);
     return;
   }
 

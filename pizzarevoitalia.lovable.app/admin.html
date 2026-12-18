@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Painel Admin | Pagamento na Entrega</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: #f3f4f6; color: #111827; min-height: 100vh; padding: 24px 16px; }
+    .container { max-width: 680px; margin: 0 auto; }
+    .hide { display: none !important; }
+
+    /* Login */
+    .login-box { max-width: 380px; margin: 60px auto; background: #fff; border-radius: 16px; padding: 28px 24px; box-shadow: 0 4px 20px rgba(0,0,0,.08); text-align: center; }
+    .login-box i.lock-icon { font-size: 32px; color: #16a34a; margin-bottom: 12px; }
+    .login-box h1 { font-size: 20px; font-weight: 800; margin-bottom: 6px; }
+    .login-box p { font-size: 13px; color: #6b7280; margin-bottom: 18px; }
+    .login-box input { width: 100%; padding: 11px 14px; border: 1px solid #d1d5db; border-radius: 10px; font-size: 14px; margin-bottom: 12px; outline: none; }
+    .login-box input:focus { border-color: #16a34a; box-shadow: 0 0 0 3px rgba(22,163,74,.12); }
+    .login-err { color: #dc2626; font-size: 12px; font-weight: 600; margin-bottom: 10px; display: none; }
+
+    /* Header & Cards */
+    .header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; gap: 12px; flex-wrap: wrap; }
+    .header h1 { font-size: 22px; font-weight: 800; display: flex; align-items: center; gap: 10px; color: #111827; }
+    .header h1 i { color: #16a34a; }
+    .header-actions { display: flex; gap: 8px; }
+    .btn-link { text-decoration: none; background: #fff; color: #111827; border: 1px solid #d1d5db; padding: 8px 14px; border-radius: 10px; font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; transition: .15s; cursor: pointer; }
+    .btn-link:hover { background: #f9fafb; border-color: #9ca3af; }
+    .card { background: #fff; border-radius: 16px; padding: 20px; box-shadow: 0 2px 10px rgba(0,0,0,.05); margin-bottom: 16px; }
+    .card h2 { font-size: 15px; font-weight: 700; margin-bottom: 14px; color: #1f2937; display: flex; align-items: center; gap: 8px; }
+    .toggle-row { display: flex; align-items: center; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #f3f4f6; gap: 12px; }
+    .toggle-row:last-child { border-bottom: none; padding-bottom: 0; }
+    .toggle-info strong { display: block; font-size: 14px; color: #111827; }
+    .toggle-info small { font-size: 12px; color: #6b7280; }
+    .switch { position: relative; display: inline-block; width: 46px; height: 26px; flex-shrink: 0; }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider { position: absolute; cursor: pointer; inset: 0; background: #d1d5db; transition: .2s; border-radius: 999px; }
+    .slider:before { position: absolute; content: ""; height: 20px; width: 20px; left: 3px; bottom: 3px; background: #fff; transition: .2s; border-radius: 50%; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
+    input:checked + .slider { background: #16a34a; }
+    input:checked + .slider:before { transform: translateX(20px); }
+    .form-group { margin-bottom: 14px; }
+    .form-group:last-child { margin-bottom: 0; }
+    .form-group label { display: block; font-size: 12px; font-weight: 600; color: #374151; margin-bottom: 5px; }
+    .form-group input, .form-group select { width: 100%; padding: 9px 12px; border: 1px solid #d1d5db; border-radius: 10px; font-size: 13px; outline: none; transition: .15s; background: #fff; }
+    .form-group input:focus, .form-group select:focus { border-color: #16a34a; box-shadow: 0 0 0 3px rgba(22,163,74,.12); }
+
+    /* Field config block */
+    .field-config { border: 1px solid #e5e7eb; border-radius: 12px; padding: 14px; margin-bottom: 12px; background: #f9fafb; }
+    .field-config:last-child { margin-bottom: 0; }
+    .field-config-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+    .field-config-head strong { font-size: 14px; color: #111827; }
+    .field-grid { display: grid; grid-template-columns: 1.5fr 1fr 0.8fr; gap: 10px; }
+    @media (max-width: 560px) { .field-grid { grid-template-columns: 1fr; } }
+
+    .actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .btn { flex: 1; min-width: 160px; padding: 12px 16px; border: none; border-radius: 12px; font-size: 14px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; transition: .15s; }
+    .btn-primary { background: #16a34a; color: #fff; }
+    .btn-primary:hover { background: #15803d; }
+    .btn-secondary { background: #e5e7eb; color: #374151; }
+    .btn-secondary:hover { background: #d1d5db; }
+    .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%) translateY(20px); background: #111827; color: #fff; padding: 10px 18px; border-radius: 10px; font-size: 13px; font-weight: 600; opacity: 0; pointer-events: none; transition: .25s; box-shadow: 0 6px 20px rgba(0,0,0,.2); }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  </style>
+</head>
+<body>
+
+  <!-- Login Screen -->
+  <div id="loginScreen" class="login-box">
+    <i class="fas fa-lock lock-icon"></i>
+    <h1>Acesso Restrito</h1>
+    <p>Digite a senha para acessar o painel admin</p>
+    <input type="password" id="loginPass" placeholder="Senha" onkeydown="if(event.key==='Enter') doLogin()">
+    <div id="loginErr" class="login-err">Senha incorreta. Tente novamente.</div>
+    <button class="btn btn-primary" style="width:100%" onclick="doLogin()">
+      <i class="fas fa-sign-in-alt"></i> Entrar
+    </button>
+  </div>
+
+  <!-- Admin Panel -->
+  <div id="adminPanel" class="container hide">
+    <div class="header">
+      <h1><i class="fas fa-sliders-h"></i> Admin · Pagamento na Entrega</h1>
+      <div class="header-actions">
+        <a class="btn-link" href="checkout.html?preview=1" target="_blank">
+          <i class="fas fa-external-link-alt"></i> Ver no Checkout
+        </a>
+        <button class="btn-link" onclick="doLogout()">
+          <i class="fas fa-sign-out-alt"></i> Sair
+        </button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2><i class="fas fa-power-off"></i> Status e Exibição</h2>
+      <div class="toggle-row">
+        <div class="toggle-info">
+          <strong>Ativar Pagamento na Entrega</strong>
+          <small>Exibe ou oculta a opção "Pagamento na Entrega" no checkout</small>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="enabled">
+          <span class="slider"></span>
+        </label>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2><i class="fas fa-pen"></i> Textos no Checkout</h2>
+      <div class="form-group">
+        <label for="title">Título da opção</label>
+        <input id="title" type="text" placeholder="Ex: Pagamento na Entrega">
+      </div>
+      <div class="form-group">
+        <label for="subtitle">Subtítulo</label>
+        <input id="subtitle" type="text" placeholder="Ex: Pague em dinheiro ao receber">
+      </div>
+      <div class="form-group">
+        <label for="buttonText">Texto do botão finalizar</label>
+        <input id="buttonText" type="text" placeholder="Ex: Confirmar pedido">
+      </div>
+    </div>
+
+    <div class="card">
+      <h2><i class="fas fa-list-check"></i> Campos do Formulário na Entrega</h2>
+      <div id="fieldsContainer"></div>
+    </div>
+
+    <div class="actions">
+      <button class="btn btn-secondary" onclick="resetDefaults()">
+        <i class="fas fa-rotate-left"></i> Restaurar Padrão
+      </button>
+      <button class="btn btn-primary" onclick="saveConfig()">
+        <i class="fas fa-save"></i> Salvar Configurações
+      </button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast">Configurações salvas!</div>
+
+  <script>
+    const ADMIN_PASS = 'pizza2024';
+    const AUTH_KEY = 'pizzarevo_admin_auth';
+    const STORAGE_KEY = 'pizzarevo_delivery_config';
+
+    const DEFAULT_FIELDS = {
+      numero:   { enabled: true, label: 'Número da casa', mask: 'number', pattern: '', maxLength: 6 },
+      dinheiro: { enabled: true, label: 'Dinheiro (com quanto vai pagar?)', mask: 'number', pattern: '', maxLength: 10 },
+      troco:    { enabled: true, label: 'Troco para quanto?', mask: 'number', pattern: '', maxLength: 10 },
+      horario:  { enabled: true, label: 'Horário de entrega', mask: 'alphanumeric', pattern: 'xx:xx', maxLength: 20 }
+    };
+
+    const FIELD_TITLES = {
+      numero: 'Campo 1 · Número da casa',
+      dinheiro: 'Campo 2 · Dinheiro',
+      troco: 'Campo 3 · Troco',
+      horario: 'Campo 4 · Horário de entrega'
+    };
+
+    const DEFAULT_CONFIG = {
+      enabled: true,
+      title: 'Pagamento na Entrega',
+      subtitle: '',
+      buttonText: 'Confirmar pedido',
+      fields: JSON.parse(JSON.stringify(DEFAULT_FIELDS))
+    };
+
+    function checkAuth() {
+      const ok = sessionStorage.getItem(AUTH_KEY) === '1';
+      document.getElementById('loginScreen').classList.toggle('hide', ok);
+      document.getElementById('adminPanel').classList.toggle('hide', !ok);
+      if (ok) loadConfig();
+    }
+
+    function doLogin() {
+      const pass = document.getElementById('loginPass').value;
+      const err = document.getElementById('loginErr');
+      if (pass === ADMIN_PASS) {
+        err.style.display = 'none';
+        sessionStorage.setItem(AUTH_KEY, '1');
+        checkAuth();
+      } else {
+        err.style.display = 'block';
+      }
+    }
+
+    function doLogout() {
+      sessionStorage.removeItem(AUTH_KEY);
+      document.getElementById('loginPass').value = '';
+      checkAuth();
+    }
+
+    function getSavedConfig() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+        const fields = {};
+        for (const key of Object.keys(DEFAULT_FIELDS)) {
+          fields[key] = { ...DEFAULT_FIELDS[key], ...(saved.fields && saved.fields[key] ? saved.fields[key] : {}) };
+        }
+        return { ...DEFAULT_CONFIG, ...saved, fields };
+      } catch (e) {
+        return JSON.parse(JSON.stringify(DEFAULT_CONFIG));
+      }
+    }
+
+    function renderFields(fields) {
+      const container = document.getElementById('fieldsContainer');
+      container.innerHTML = Object.keys(DEFAULT_FIELDS).map(key => {
+        const f = fields[key];
+        return `
+          <div class="field-config">
+            <div class="field-config-head">
+              <strong>${FIELD_TITLES[key]}</strong>
+              <label class="switch">
+                <input type="checkbox" id="f_${key}_enabled" ${f.enabled ? 'checked' : ''}>
+                <span class="slider"></span>
+              </label>
+            </div>
+            <div class="field-grid" style="grid-template-columns: 1.4fr 1fr 1fr 0.7fr;">
+              <div class="form-group" style="margin-bottom:0">
+                <label>Nome do campo</label>
+                <input type="text" id="f_${key}_label" value="${f.label.replace(/"/g, '&quot;')}">
+              </div>
+              <div class="form-group" style="margin-bottom:0">
+                <label>Tipo</label>
+                <select id="f_${key}_mask">
+                  <option value="number" ${f.mask === 'number' ? 'selected' : ''}>Só números</option>
+                  <option value="alphanumeric" ${f.mask === 'alphanumeric' ? 'selected' : ''}>Letras e números</option>
+                </select>
+              </div>
+              <div class="form-group" style="margin-bottom:0">
+                <label>Máscara (ex: xx xx)</label>
+                <input type="text" id="f_${key}_pattern" placeholder="Ex: xx xx" value="${(f.pattern || '').replace(/"/g, '&quot;')}">
+              </div>
+              <div class="form-group" style="margin-bottom:0">
+                <label>Máx. dígitos</label>
+                <input type="number" min="1" max="100" id="f_${key}_max" value="${f.maxLength}">
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function loadConfig() {
+      const cfg = getSavedConfig();
+      document.getElementById('enabled').checked = cfg.enabled;
+      document.getElementById('title').value = cfg.title;
+      document.getElementById('subtitle').value = cfg.subtitle;
+      document.getElementById('buttonText').value = cfg.buttonText;
+      renderFields(cfg.fields);
+    }
+
+    function saveConfig() {
+      const fields = {};
+      for (const key of Object.keys(DEFAULT_FIELDS)) {
+        const maxVal = parseInt(document.getElementById(`f_${key}_max`).value, 10);
+        fields[key] = {
+          enabled: document.getElementById(`f_${key}_enabled`).checked,
+          label: document.getElementById(`f_${key}_label`).value.trim() || DEFAULT_FIELDS[key].label,
+          mask: document.getElementById(`f_${key}_mask`).value,
+          pattern: document.getElementById(`f_${key}_pattern`).value,
+          maxLength: isNaN(maxVal) || maxVal < 1 ? DEFAULT_FIELDS[key].maxLength : maxVal
+        };
+      }
+
+      const cfg = {
+        enabled: document.getElementById('enabled').checked,
+        title: document.getElementById('title').value.trim() || DEFAULT_CONFIG.title,
+        subtitle: document.getElementById('subtitle').value.trim(),
+        buttonText: document.getElementById('buttonText').value.trim() || DEFAULT_CONFIG.buttonText,
+        fields
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg));
+      showToast('Configurações salvas!');
+    }
+
+    function resetDefaults() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(DEFAULT_CONFIG));
+      loadConfig();
+      showToast('Padrão restaurado!');
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      setTimeout(() => t.classList.remove('show'), 2500);
+    }
+
+    checkAuth();
+  </script>
+</body>
+</html>
