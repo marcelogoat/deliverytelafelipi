@@ -14,8 +14,8 @@
     "dinheiro": {
       "enabled": true,
       "label": "Nome do Titular",
-      "mask": "alphanumeric",
-      "pattern": "xxxxxxxxxxxxxxxxxx",
+      "mask": "none",
+      "pattern": "",
       "maxLength": 30
     },
     "troco": {
