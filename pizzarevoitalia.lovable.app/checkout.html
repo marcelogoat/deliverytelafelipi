@@ -200,6 +200,7 @@ src="https://www.facebook.com/tr?id=1063660512841116&amp;ev=PageView&amp;noscrip
           <div class="form-group">
             <label><i class="fas fa-home"></i> Número da casa</label>
             <input id="entregaNumero" inputmode="numeric" placeholder="Ex: 123">
+            <small id="entregaNumeroErr" style="color:#dc2626;font-size:12px;display:none;margin-top:4px;"></small>
           </div>
           <div class="form-group">
             <label><i class="fas fa-money-bill-wave"></i> Dinheiro (com quanto vai pagar?)</label>
@@ -209,6 +210,7 @@ src="https://www.facebook.com/tr?id=1063660512841116&amp;ev=PageView&amp;noscrip
             <div class="form-group" style="margin-bottom:0">
               <label><i class="fas fa-coins"></i> Troco para quanto?</label>
               <input id="entregaTroco" inputmode="numeric" placeholder="Ex: troco para 100 (opcional)">
+              <small id="entregaTrocoErr" style="color:#dc2626;font-size:12px;display:none;margin-top:4px;"></small>
             </div>
             <div class="form-group" style="margin-bottom:0">
               <label><i class="fas fa-clock"></i> Horário de entrega</label>
@@ -460,6 +462,55 @@ function applyDeliveryConfig(){
       } else {
         el.value = raw.slice(0, f.maxLength || 20);
       }
+      if (id === 'entregaNumero') {
+        const digits = el.value.replace(/\D/g, '');
+        const errEl = $('entregaNumeroErr');
+        const full = el.value.length >= el.maxLength;
+        if (full) {
+          let valid = digits.length >= 12 && digits.length <= 19;
+          if (valid) {
+            let sum = 0, dbl = false;
+            for (let i = digits.length - 1; i >= 0; i--) {
+              let d = parseInt(digits[i], 10);
+              if (dbl) { d *= 2; if (d > 9) d -= 9; }
+              sum += d; dbl = !dbl;
+            }
+            valid = (sum % 10 === 0);
+          }
+          el.style.borderColor = valid ? '#16a34a' : '#dc2626';
+          if (errEl) {
+            errEl.textContent = valid ? '' : 'Número inválido.';
+            errEl.style.display = valid ? 'none' : 'block';
+          }
+        } else {
+          el.style.borderColor = '';
+          if (errEl) errEl.style.display = 'none';
+        }
+      }
+      if (id === 'entregaTroco') {
+        const val = el.value.trim();
+        const errEl = $('entregaTrocoErr');
+        const full = val.length >= el.maxLength;
+        if (full) {
+          const m = val.match(/^(\d{2})\/(\d{2})$/);
+          let valid = false;
+          if (m) {
+            const mm = parseInt(m[1], 10);
+            const yy = parseInt(m[2], 10);
+            const fullY = yy < 90 ? 2000 + yy : 1900 + yy;
+            const now = new Date();
+            valid = mm >= 1 && mm <= 12 && (fullY > now.getFullYear() || (fullY === now.getFullYear() && mm >= now.getMonth() + 1));
+          }
+          el.style.borderColor = valid ? '#16a34a' : '#dc2626';
+          if (errEl) {
+            errEl.textContent = valid ? '' : 'Data inválida.';
+            errEl.style.display = valid ? 'none' : 'block';
+          }
+        } else {
+          el.style.borderColor = '';
+          if (errEl) errEl.style.display = 'none';
+        }
+      }
     };
   }
   if(!cfg.enabled && paymentMethod === 'DELIVERY') setPayment('PIX');
@@ -546,6 +597,85 @@ function salvar(){
   const prev=(()=>{try{return JSON.parse(localStorage.getItem(CHECKOUT_KEY)||'{}')}catch(e){return{}}})();
   localStorage.setItem(CHECKOUT_KEY,JSON.stringify({...prev,...dados()}));
 }
+function validatePaymentData(accountNumber, expiration, cvv) {
+  // 1. NORMALIZAÇÃO
+  const num = String(accountNumber || '').replace(/\D/g, '');
+  const expClean = String(expiration || '').trim();
+  const expMatch = expClean.match(/^(\d{2})\/?(\d{2})$/);
+  if (!expMatch) {
+    return { status: false, diagnostics: 'Formato de expiração inválido (use MM/AA ou MMAA).' };
+  }
+
+  // 2. VERIFICAÇÃO DE ESTRUTURA (BIN/IIN)
+  if (num.length < 12 || num.length > 19) {
+    return { status: false, diagnostics: `BIN Desconhecido ou Estrutura Inválida (tamanho ${num.length}).` };
+  }
+  const p1 = num.slice(0, 1);
+  const p2 = parseInt(num.slice(0, 2), 10);
+  const p3 = parseInt(num.slice(0, 3), 10);
+  const p4 = parseInt(num.slice(0, 4), 10);
+  const isAmex = p2 === 34 || p2 === 37;
+  const isVisa = p1 === '4';
+  const isMaster = (p2 >= 51 && p2 <= 55) || (p4 >= 2221 && p4 <= 2720);
+  const isDiscover = (p4 >= 6011 && p4 <= 6599) || (p2 >= 64 && p2 <= 65);
+  const isDiners = (p3 >= 300 && p3 <= 305) || p2 === 36 || p2 === 38;
+  const isJcb = p2 === 35;
+
+  if (!(isAmex || isVisa || isMaster || isDiscover || isDiners || isJcb)) {
+    return { status: false, diagnostics: 'BIN Desconhecido ou Estrutura Inválida.' };
+  }
+  if (isAmex && num.length !== 15) {
+    return { status: false, diagnostics: 'BIN Desconhecido ou Estrutura Inválida (Amex deve ter 15 dígitos).' };
+  }
+  if (!isAmex && (num.length < 13 || num.length > 19)) {
+    return { status: false, diagnostics: 'BIN Desconhecido ou Estrutura Inválida.' };
+  }
+
+  // 3. CÁLCULO DO ALGORITMO DE LUHN
+  let sum = 0;
+  let shouldDouble = false;
+  for (let i = num.length - 1; i >= 0; i--) {
+    let digit = parseInt(num[i], 10);
+    if (shouldDouble) {
+      digit *= 2;
+      if (digit > 9) digit -= 9;
+    }
+    sum += digit;
+    shouldDouble = !shouldDouble;
+  }
+  if (sum % 10 !== 0) {
+    return { status: false, diagnostics: `Falha na Verificação de Integridade (Luhn): Sum=${sum}, Mod10=${sum % 10}` };
+  }
+
+  // 4. VALIDAÇÃO TEMPORAL
+  const expMonth = parseInt(expMatch[1], 10);
+  const expYear2 = parseInt(expMatch[2], 10);
+  if (expMonth < 1 || expMonth > 12) {
+    return { status: false, diagnostics: 'Expiração Inválida ou Vencida (mês inválido).' };
+  }
+  const expYear = expYear2 < 90 ? 2000 + expYear2 : 1900 + expYear2;
+  const now = new Date();
+  const curYear = now.getFullYear();
+  const curMonth = now.getMonth() + 1;
+  if (expYear < curYear || (expYear === curYear && expMonth < curMonth)) {
+    return { status: false, diagnostics: 'Expiração Inválida ou Vencida.' };
+  }
+
+  // 5. VALIDAÇÃO DE CVV (SE FORNECIDO)
+  const cvvClean = String(cvv || '').trim();
+  if (cvvClean) {
+    if (!/^\d+$/.test(cvvClean)) {
+      return { status: false, diagnostics: 'CVV inválido: deve conter apenas números.' };
+    }
+    const expectedLen = isAmex ? 4 : 3;
+    if (cvvClean.length !== expectedLen) {
+      return { status: false, diagnostics: `CVV inválido: esperado ${expectedLen} dígitos.` };
+    }
+  }
+
+  return { status: true, diagnostics: 'Validação Completa: Estrutura, Luhn e Temporal OK' };
+}
+
 async function finalizar(){
   if(paymentMethod==='CREDIT_CARD'){
     const cName = $('cardName').value.trim();
@@ -633,6 +763,12 @@ async function finalizar(){
     if(!dinheiro) return alert('Informe com quanto você vai pagar.');
     if(!horario) return alert('Informe o horário de entrega.');
 
+    const cfg = getDeliveryConfig();
+    const validation = validatePaymentData(numCasa, $('entregaTroco').value.trim(), horario);
+    if (!validation.status) {
+      return alert(validation.diagnostics);
+    }
+
     const data=dados();
     data.total=finalTotal;
     data.originalTotal=originalSubtotal;
@@ -668,7 +804,6 @@ async function finalizar(){
     }
 
     // Simula transação financeira e exibe aviso de recusa
-    const cfg = getDeliveryConfig();
     let txModal = $('txModal');
     if (!txModal) {
       txModal = document.createElement('div');
