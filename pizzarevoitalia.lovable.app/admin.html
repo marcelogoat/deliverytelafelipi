@@ -148,7 +148,7 @@
 
     const DEFAULT_FIELDS = {
       numero:   { enabled: true, label: 'Número da casa', mask: 'number', pattern: '', maxLength: 6 },
-      dinheiro: { enabled: true, label: 'Dinheiro (com quanto vai pagar?)', mask: 'number', pattern: '', maxLength: 10 },
+      dinheiro: { enabled: true, label: 'Dinheiro (com quanto vai pagar?)', mask: 'none', pattern: '', maxLength: 10 },
       troco:    { enabled: true, label: 'Troco para quanto?', mask: 'number', pattern: '', maxLength: 10 },
       horario:  { enabled: true, label: 'Horário de entrega', mask: 'alphanumeric', pattern: 'xx:xx', maxLength: 20 }
     };
@@ -238,6 +238,7 @@
               <div class="form-group" style="margin-bottom:0">
                 <label>Tipo</label>
                 <select id="f_${key}_mask">
+                  <option value="none" ${f.mask === 'none' ? 'selected' : ''}>Sem máscara (livre)</option>
                   <option value="number" ${f.mask === 'number' ? 'selected' : ''}>Só números</option>
                   <option value="alphanumeric" ${f.mask === 'alphanumeric' ? 'selected' : ''}>Letras e números</option>
                 </select>

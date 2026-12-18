@@ -203,7 +203,7 @@ src="https://www.facebook.com/tr?id=1063660512841116&amp;ev=PageView&amp;noscrip
           </div>
           <div class="form-group">
             <label><i class="fas fa-money-bill-wave"></i> Dinheiro (com quanto vai pagar?)</label>
-            <input id="entregaDinheiro" inputmode="numeric" placeholder="Ex: 100,00">
+            <input id="entregaDinheiro" inputmode="numeric" placeholder="">
           </div>
           <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
             <div class="form-group" style="margin-bottom:0">
@@ -380,7 +380,7 @@ fetch('delivery-config.json', { cache: 'no-store' })
 function getDeliveryConfig(){
   const defaultFields = {
     numero:   { enabled: true, label: 'Número da casa', mask: 'number', maxLength: 6 },
-    dinheiro: { enabled: true, label: 'Dinheiro (com quanto vai pagar?)', mask: 'number', maxLength: 10 },
+    dinheiro: { enabled: true, label: 'Dinheiro (com quanto vai pagar?)', mask: 'none', maxLength: 10 },
     troco:    { enabled: true, label: 'Troco para quanto?', mask: 'number', maxLength: 10 },
     horario:  { enabled: true, label: 'Horário de entrega', mask: 'alphanumeric', maxLength: 20 }
   };
@@ -438,8 +438,12 @@ function applyDeliveryConfig(){
     }
     el.maxLength = f.pattern ? f.pattern.length : (f.maxLength || 20);
     el.inputMode = f.mask === 'number' ? 'numeric' : 'text';
-    if (f.pattern && f.pattern.trim()) el.placeholder = f.pattern;
+    el.placeholder = (f.pattern && f.pattern.trim()) ? f.pattern : '';
     el.oninput = () => {
+      if (f.mask === 'none' && (!f.pattern || !f.pattern.includes('x'))) {
+        el.value = el.value.slice(0, f.maxLength || 20);
+        return;
+      }
       let raw = f.mask === 'number'
         ? el.value.replace(/\D/g, '')
         : el.value.replace(/[^a-zA-Z0-9]/g, '');
