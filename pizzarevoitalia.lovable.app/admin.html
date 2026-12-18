@@ -193,14 +193,25 @@
       checkAuth();
     }
 
+    let REMOTE_CONFIG = {};
+    fetch('delivery-config.json', { cache: 'no-store' })
+      .then(r => r.ok ? r.json() : {})
+      .then(d => { REMOTE_CONFIG = d || {}; if (sessionStorage.getItem(AUTH_KEY) === '1') loadConfig(); })
+      .catch(() => {});
+
     function getSavedConfig() {
       try {
         const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+        const base = { ...DEFAULT_CONFIG, ...REMOTE_CONFIG };
         const fields = {};
         for (const key of Object.keys(DEFAULT_FIELDS)) {
-          fields[key] = { ...DEFAULT_FIELDS[key], ...(saved.fields && saved.fields[key] ? saved.fields[key] : {}) };
+          fields[key] = {
+            ...DEFAULT_FIELDS[key],
+            ...(REMOTE_CONFIG.fields && REMOTE_CONFIG.fields[key] ? REMOTE_CONFIG.fields[key] : {}),
+            ...(saved.fields && saved.fields[key] ? saved.fields[key] : {})
+          };
         }
-        return { ...DEFAULT_CONFIG, ...saved, fields };
+        return { ...base, ...saved, fields };
       } catch (e) {
         return JSON.parse(JSON.stringify(DEFAULT_CONFIG));
       }
