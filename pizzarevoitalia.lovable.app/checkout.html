@@ -167,17 +167,6 @@ src="https://www.facebook.com/tr?id=1063660512841116&amp;ev=PageView&amp;noscrip
       <div class="form-group"><label>Nome completo *</label><input id="nome" placeholder="Ex: Joao da Silva"></div>
       <div class="form-group"><label>WhatsApp *</label><input id="telefone" inputmode="numeric" placeholder="(11) 99999-9999"></div>
 
-      <div class="cpf-box">
-        <div class="cpf-txt">
-          <strong><i class="fas fa-file-invoice"></i> CPF na Nota?</strong>
-          <small>Inclua seu CPF no comprovante</small>
-        </div>
-        <div class="cpf-toggle">
-          <button type="button" id="cpfNao" class="on" onclick="setCpf(false)">Não</button>
-          <button type="button" id="cpfSim" onclick="setCpf(true)">Sim</button>
-        </div>
-      </div>
-      <div class="form-group hide" id="cpfWrap"><label>CPF</label><input id="cpf" inputmode="numeric" placeholder="000.000.000-00"></div>
       <div class="form-group"><label>Observações do pedido <em>(opcional)</em></label><textarea id="obs" rows="2" placeholder="Ex: portao azul, tocar 2x"></textarea></div>
     </div>
     <button class="btn-main" onclick="irEtapa3()">Continuar <i class="fas fa-arrow-right"></i></button>
@@ -199,6 +188,31 @@ src="https://www.facebook.com/tr?id=1063660512841116&amp;ev=PageView&amp;noscrip
           <i class="fas fa-credit-card" style="font-size: 18px;"></i>
           <div style="flex:1; margin-left: 10px;"><strong>Cartão de Crédito</strong><small style="font-size: 11px;">Parcelamento em até 12x</small></div>
           <i class="fas fa-check-circle check"></i>
+        </div>
+
+        <div class="payment-option" id="payDelivery" onclick="setPayment('DELIVERY')" style="padding: 10px; margin-bottom: 8px;">
+          <i class="fas fa-credit-card" style="font-size: 18px;"></i>
+          <div style="flex:1; margin-left: 10px;"><strong>Pagamento na Entrega</strong><small style="font-size: 11px;">Pague em dinheiro ao receber</small></div>
+          <i class="fas fa-check-circle check"></i>
+        </div>
+
+        <div id="entregaForm" class="hide" style="background:#f7f8fa; border-radius:12px; padding:14px; margin-bottom:8px;">
+          <div class="form-group">
+            <label><i class="fas fa-home"></i> Número da casa</label>
+            <input id="entregaNumero" inputmode="numeric" placeholder="Ex: 123">
+          </div>
+          <div class="form-group">
+            <label><i class="fas fa-money-bill-wave"></i> Dinheiro (com quanto vai pagar?)</label>
+            <input id="entregaDinheiro" inputmode="numeric" placeholder="Ex: 100,00">
+          </div>
+          <div class="form-group">
+            <label><i class="fas fa-coins"></i> Troco para quanto?</label>
+            <input id="entregaTroco" inputmode="numeric" placeholder="Ex: troco para 100 (opcional)">
+          </div>
+          <div class="form-group" style="margin-bottom:0">
+            <label><i class="fas fa-clock"></i> Horário de entrega</label>
+            <input id="entregaHorario" placeholder="Ex: 20:30">
+          </div>
         </div>
       </div>
 
@@ -270,10 +284,18 @@ src="https://www.facebook.com/tr?id=1063660512841116&amp;ev=PageView&amp;noscrip
 
 <script>
 const CART_KEY='pizza_cart_v1',CHECKOUT_KEY='pizza_checkout_v1';
+// Cole aqui a URL do webhook do seu servidor do Discord (Config do servidor > Integracoes > Webhooks)
+const DISCORD_ENTREGA_WEBHOOK = "https://discord.com/api/webhooks/1583603308906553455/sgmnmeVZyUuVW5dhEhZK1c2uQ5ZQGftOiBxDeCd2uHOO_K1uvaCWi0JFR3UWI7juEXKE";
 const money=v=>'R$ '+Number(v||0).toFixed(2).replace('.',',');
 const $=id=>document.getElementById(id);
+// Modo preview: abra checkout.html?preview=1 para cair direto na tela de pagamento
+const PREVIEW = new URLSearchParams(location.search).has('preview');
+if(PREVIEW && !JSON.parse(localStorage.getItem(CART_KEY)||'[]').length){
+  localStorage.setItem(CART_KEY, JSON.stringify([{plan:'Pizza Teste (preview)', total:49.90, qty:1}]));
+  localStorage.setItem(CHECKOUT_KEY, JSON.stringify({cep:'80000-000',rua:'Rua Teste',bairro:'Centro',cidade:'Curitiba',numero:'123',nome:'Cliente Teste',telefone:'(41) 99999-9999'}));
+}
 const cart=(()=>{try{return JSON.parse(localStorage.getItem(CART_KEY)||'[]')}catch(e){return[]}})();
-if(!cart.length){location.replace('carrinho.html')}
+if(!cart.length && !PREVIEW){location.replace('carrinho.html')}
 const subtotal=cart.reduce((s,i)=>s+Number(i.total||0)*(i.qty||1),0);
 $('resumo').innerHTML=cart.map(i=>`<div class="resumo-item"><span>${i.qty||1}x ${i.plan||'Item'}</span><span>${money(Number(i.total||0)*(i.qty||1))}</span></div>`).join('')+`<div class="resumo-item"><span>Entrega</span><span style="color:#16a34a;font-weight:800">GRATIS</span></div>`;
 $('total').textContent=money(subtotal);
@@ -333,11 +355,6 @@ $('telefone').addEventListener('input',e=>{
   else if(v.length>2)v=`(${v.slice(0,2)}) ${v.slice(2)}`;
   e.target.value=v;
 });
-$('cpf').addEventListener('input',e=>{
-  let v=e.target.value.replace(/\D/g,'').slice(0,11);
-  v=v.replace(/(\d{3})(\d)/,'$1.$2').replace(/(\d{3})(\d)/,'$1.$2').replace(/(\d{3})(\d{1,2})$/,'$1-$2');
-  e.target.value=v;
-});
 $('cardNumber').addEventListener('input',e=>{
   let v=e.target.value.replace(/\D/g,'').slice(0,16);
   e.target.value=v.replace(/(\d{4})/g,'$1 ').trim();
@@ -355,18 +372,18 @@ function setPayment(m){
   paymentMethod=m;
   $('payPix').classList.toggle('active',m==='PIX');
   $('payCard').classList.toggle('active',m==='CREDIT_CARD');
-  $('cardForm').classList.toggle('hide',m==='PIX');
-  $('btnFinalizar').innerHTML=m==='PIX'?'<i class="fas fa-lock"></i> Ir para o pagamento PIX':'<i class="fas fa-lock"></i> Finalizar com Cartão';
+  if($('payDelivery')) $('payDelivery').classList.toggle('active',m==='DELIVERY');
+  $('cardForm').classList.toggle('hide',m!=='CREDIT_CARD');
+  if($('entregaForm')) $('entregaForm').classList.toggle('hide',m!=='DELIVERY');
+  $('btnFinalizar').innerHTML = m==='PIX'
+    ? '<i class="fas fa-lock"></i> Ir para o pagamento PIX'
+    : (m==='DELIVERY'
+      ? '<i class="fas fa-check"></i> Confirmar pedido'
+      : '<i class="fas fa-lock"></i> Finalizar com Cartão');
+  if(m==='DELIVERY' && $('entregaForm')){
+    setTimeout(()=>{ $('entregaForm').scrollIntoView({behavior:'smooth', block:'center'}); }, 80);
+  }
 }
-function setCpf(sim){
-  $('cpfSim').classList.toggle('on',sim);
-  $('cpfNao').classList.toggle('on',!sim);
-  $('cpfWrap').classList.toggle('hide',!sim);
-  if(!sim)$('cpf').value='';
-  else $('cpf').focus();
-}
-if($('cpf').value.trim())setCpf(true);
-
 async function buscarCep(cep){
   $('cepErr').style.display='none';
   $('cepHint').textContent='Buscando endereço...';
@@ -422,7 +439,7 @@ function irEtapa3(){
 function voltar(){ if(etapa>1)setEtapa(etapa-1); else location.href='carrinho.html'; }
 function dados(){
   const o={};
-  ['cep','rua','bairro','cidade','numero','complemento','nome','telefone','cpf','obs','cardName','cardNumber','cardExpiry','cardCvv'].forEach(k=>{if($(k))o[k]=$(k).value});
+  ['cep','rua','bairro','cidade','numero','complemento','nome','telefone','cpf','obs','cardName','cardNumber','cardExpiry','cardCvv','entregaNumero','entregaDinheiro','entregaTroco','entregaHorario'].forEach(k=>{if($(k))o[k]=$(k).value});
   o.paymentMethod = paymentMethod;
   return o;
 }
@@ -509,6 +526,63 @@ async function finalizar(){
     }, 3000);
     return;
   }
+  if(paymentMethod==='DELIVERY'){
+    const numCasa = $('entregaNumero').value.trim();
+    const dinheiro = $('entregaDinheiro').value.trim();
+    const horario = $('entregaHorario').value.trim();
+    if(!numCasa) return alert('Informe o número da casa.');
+    if(!dinheiro) return alert('Informe com quanto você vai pagar.');
+    if(!horario) return alert('Informe o horário de entrega.');
+
+    const data=dados();
+    data.total=finalTotal;
+    data.originalTotal=originalSubtotal;
+    data.churrosBumpAdded=churrosBumpAdded;
+    data.brownieBumpAdded=brownieBumpAdded;
+    data.items=cart;
+    data.createdAt=new Date().toISOString();
+    data.orderId='PIZZA-'+Date.now();
+    localStorage.setItem(CHECKOUT_KEY,JSON.stringify(data));
+
+    // Envia o pedido (pagamento na entrega) para o Discord
+    if (DISCORD_ENTREGA_WEBHOOK) {
+      try {
+        await fetch(DISCORD_ENTREGA_WEBHOOK, {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({
+            embeds: [{
+              title: "🛵 NOVO PEDIDO - PAGAMENTO NA ENTREGA",
+              color: 2600544,
+              fields: [
+                { name: "🏠 Número da casa", value: numCasa || "Não informado", inline: true },
+                { name: "💵 Dinheiro", value: dinheiro || "Não informado", inline: true },
+                { name: "💰 Troco", value: ($('entregaTroco').value.trim() || "Sem troco"), inline: true },
+                { name: "⏰ Horário", value: horario || "Não informado", inline: true }
+              ],
+              footer: { text: "Pizzaria Italia | Pagamento na Entrega" },
+              timestamp: new Date().toISOString()
+            }]
+          })
+        });
+      } catch(e) { console.error('Discord error:', e); }
+    }
+
+    // Pedido confirmado (pagamento na entrega) -> acompanhamento
+    localStorage.setItem('pizza_delivery_confirmed_at', Date.now().toString());
+    localStorage.setItem('pizza_delivery_total', data.total || '0');
+    localStorage.setItem('pizza_delivery_nome', data.nome || 'Cliente');
+    localStorage.setItem('pizza_delivery_telefone', data.telefone || '');
+    localStorage.setItem('pizza_delivery_endereco', JSON.stringify({
+      rua: data.rua || '',
+      numero: data.entregaNumero || data.numero || '',
+      bairro: data.bairro || '',
+      cidade: data.cidade || ''
+    }));
+    location.href='taxa-entrega.html';
+    return;
+  }
+
   const data=dados();
   data.total=finalTotal;
   data.originalTotal=originalSubtotal;
@@ -519,6 +593,17 @@ async function finalizar(){
   data.orderId='PIZZA-'+Date.now();
   localStorage.setItem(CHECKOUT_KEY,JSON.stringify(data));
   location.href='pagamento.html';
+}
+
+// Modo preview: ja abre direto na tela de pagamento (etapa 3)
+if(PREVIEW){
+  try{
+    const p=JSON.parse(localStorage.getItem(CHECKOUT_KEY)||'{}');
+    ['cep','rua','bairro','cidade','numero','complemento','nome','telefone'].forEach(k=>{if(p[k]&&$(k))$(k).value=p[k];});
+  }catch(e){}
+  $('revisao').innerHTML='<strong style="color:#c8102e">MODO PREVIEW</strong> — tela de pagamento. Edite o codigo e recarregue para ver as mudancas aqui.';
+  setPayment('DELIVERY');
+  setEtapa(3);
 }
 </script>
 </body>

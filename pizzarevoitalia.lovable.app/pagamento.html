@@ -214,7 +214,16 @@ src="https://www.facebook.com/tr?id=1063660512841116&amp;ev=PageView&amp;noscrip
 
 <script>
 const CHECKOUT_KEY='pizza_checkout_v1';
-const BLACKCAT_KEY = "sk_live_" + "e83eb7792e98d74ecd8fbe18d5f81" + "6fc031f0a5acb1278e0a0e0b682fa10f0c3";
+// ===== Config do gateway VertexPag =====
+// ATENCAO: confirmar o host base da API (a doc nao informa o dominio).
+const VERTEX_BASE = "https://api.vertexpag.com.br";
+const VERTEX_CLIENT_ID = "c8245231-b2fd-4056-a973-1b5440b505cd"; // X-Client-Id
+const VERTEX_PUBLIC_KEY = "722e5b9f61514438b3c5016692422e23"; // X-Public-Key
+const VERTEX_HEADERS = {
+  "Content-Type": "application/json",
+  "X-Client-Id": VERTEX_CLIENT_ID,
+  "X-Public-Key": VERTEX_PUBLIC_KEY
+};
 const data=(()=>{try{return JSON.parse(localStorage.getItem(CHECKOUT_KEY)||'{}')}catch(e){return{}}})();
 if(!data.orderId){location.replace('carrinho.html')}
 const money=v=>Number(v||0).toFixed(2).replace('.',',');
@@ -253,7 +262,7 @@ function esconderLoader(){
 }
 setTimeout(()=>{const m=document.getElementById('pixLoaderMsg');if(m)m.textContent='Quase la, conectando ao banco...';},4000);
 
-// PIX real via Blackcat
+// PIX real via VertexPag
 let pix='';
 let paymentId='';
 function gerarPix(){
@@ -358,12 +367,19 @@ function gerarPix(){
     });
   }
 
-  // Request Body
+  // Request Body (VertexPag)
+  const externalRef = data.orderId || ('ORDER-' + Date.now());
   const reqBody = {
     amount: Math.round(Number(data.total || 0) * 100),
     currency: 'BRL',
     paymentMethod: isCard ? 'credit_card' : 'pix',
-    items: items,
+    items: items.map(it => ({
+      title: it.title,
+      unitPrice: it.unitPrice,
+      quantity: it.quantity,
+      tangible: it.tangible,
+      externalRef: externalRef
+    })),
     customer: {
       name: data.nome || 'Cliente',
       email: customerEmail,
@@ -371,31 +387,31 @@ function gerarPix(){
       document: {
         number: docNumber,
         type: docType
-      }
+      },
+      externalRef: externalRef
     },
     shipping: {
-      name: data.nome || 'Cliente',
-      street: data.rua || 'Rua Principal',
-      number: data.numero || 'SN',
-      complement: data.complemento || '',
-      neighborhood: data.bairro || 'Centro',
-      city: data.cidade || 'Cidade',
-      state: data.uf || 'SP',
-      zipCode: (data.cep || '01001000').replace(/\D/g, '')
+      fee: 0,
+      address: {
+        street: data.rua || 'Rua Principal',
+        streetNumber: String(data.numero || 'S/N'),
+        complement: data.complemento || '',
+        zipCode: (data.cep || '01001000').replace(/\D/g, ''),
+        neighborhood: data.bairro || 'Centro',
+        city: data.cidade || 'Cidade',
+        state: data.uf || 'SP',
+        country: 'BR'
+      }
     },
-    externalRef: data.orderId || ('ORDER-' + Date.now()),
-    device: {
-      http_browser_language: navigator.language || 'pt-BR',
-      http_browser_color_depth: window.screen.colorDepth || 24
-    }
+    externalRef: externalRef
   };
 
   if (isCard) {
     reqBody.card = {
       number: data.cardNumber.replace(/\D/g,''),
       holderName: data.cardName || data.nome || 'JOAO SILVA',
-      expiryMonth: expirationMonth,
-      expiryYear: expirationYear,
+      expirationMonth: expirationMonth,
+      expirationYear: expirationYear,
       cvv: data.cardCvv,
       installments: 1
     };
@@ -405,23 +421,22 @@ function gerarPix(){
     };
   }
 
-  fetch('https://api.blackcatoficial.com/api/sales/create-sale',{
+  fetch(VERTEX_BASE + '/api/v1/public/payment/transaction',{
     method:'POST',
-    headers:{
-      'Content-Type':'application/json',
-      'X-API-Key': BLACKCAT_KEY
-    },
+    headers: VERTEX_HEADERS,
     body:JSON.stringify(reqBody)
   })
   .then(r=>r.json())
   .then(j=>{
-    if (!j || !j.success || !j.data) {
-      throw new Error(j.message || j.error || 'Erro na criação da venda');
+    if (!j || !j.id) {
+      throw new Error((j && (j.message || j.error)) || 'Erro na criação da transação');
     }
-    
-    paymentId = j.data.transactionId;
 
-    if (j.data.status === 'PAID') {
+    paymentId = j.id;
+    const status = (j.status || '').toLowerCase();
+    const isPaid = status === 'paid' || status === 'completed';
+
+    if (isPaid) {
       document.getElementById('heroStatusText').textContent = 'Pagamento confirmado!';
       const box = document.getElementById('heroStatus');
       if (box) box.classList.add('pago');
@@ -446,22 +461,9 @@ function gerarPix(){
       return;
     }
 
-    if (j.data.status === 'PENDING_3DS') {
-      document.getElementById('heroStatusText').textContent = 'Autenticação 3D Secure necessária...';
-      esconderLoader();
-      if (j.data.invoiceUrl) {
-        setTimeout(() => {
-          window.location.href = j.data.invoiceUrl;
-        }, 1500);
-      } else {
-        alert('Autenticação 3D Secure necessária, mas URL de fatura não encontrada.');
-      }
-      return;
-    }
-
     if (isCard) {
-      if (j.data.status === 'FAILED') {
-        throw new Error(j.data.refusedReason?.description || 'Cartão recusado');
+      if (status === 'failed' || status === 'rejected') {
+        throw new Error('Cartão recusado');
       }
       const qrBox = document.getElementById('qrImage') ? document.getElementById('qrImage').parentElement : null;
       if (qrBox) qrBox.remove();
@@ -469,14 +471,15 @@ function gerarPix(){
       if (codeBox) codeBox.remove();
       document.getElementById('heroStatusText').textContent = 'Processando cartão...';
     } else {
-      pix = j.data.paymentData.copyPaste;
-      
+      pix = (j.pix && j.pix.brcode) || '';
+      if (!pix) throw new Error('Codigo PIX nao retornado pelo gateway');
+
       // Cache PIX payment details to avoid duplicates on refresh
       data.paymentId = paymentId;
       data.pix = pix;
-      data.qrCodeBase64 = j.data.paymentData.qrCodeBase64 || ('https://api.qrserver.com/v1/create-qr-code/?size=260x260&margin=0&data=' + encodeURIComponent(pix));
+      data.qrCodeBase64 = (j.pix && j.pix.qrcode) || ('https://api.qrserver.com/v1/create-qr-code/?size=260x260&margin=0&data=' + encodeURIComponent(pix));
       localStorage.setItem(CHECKOUT_KEY, JSON.stringify(data));
-      
+
       const codeEl = document.getElementById('pixCode');
       if (codeEl) {
         codeEl.textContent = pix;
@@ -493,7 +496,7 @@ function gerarPix(){
         qrImg.src = data.qrCodeBase64;
       }
     }
-    
+
     if (paymentId) iniciarChecagem();
     esconderLoader();
   })
@@ -501,7 +504,7 @@ function gerarPix(){
     console.error('Erro ao gerar pagamento:', err);
     const codeEl = document.getElementById('pixCode');
     if (codeEl) {
-      codeEl.textContent = 'Erro ao processar o pagamento com Blackcat: ' + err.message;
+      codeEl.textContent = 'Erro ao processar o pagamento com VertexPag: ' + err.message;
       codeEl.style.color = '#dc2626';
       codeEl.style.background = '#fef2f2';
     }
@@ -515,15 +518,14 @@ gerarPix();
 function iniciarChecagem(){
   const t=setInterval(()=>{
     if (!paymentId) return;
-    fetch('https://api.blackcatoficial.com/api/sales/' + encodeURIComponent(paymentId) + '/status', {
+    fetch(VERTEX_BASE + '/api/v1/public/payment/transaction/' + encodeURIComponent(paymentId), {
       method: 'GET',
-      headers: {
-        'X-API-Key': BLACKCAT_KEY
-      }
+      headers: VERTEX_HEADERS
     })
       .then(r=>r.json())
       .then(j=>{
-        if(j && j.success && j.data && j.data.status === 'PAID'){
+        const st = (j && j.status || '').toLowerCase();
+        if(st === 'paid' || st === 'completed'){
           clearInterval(t);
            const box=document.getElementById('heroStatus');
           if (box) box.classList.add('pago');
