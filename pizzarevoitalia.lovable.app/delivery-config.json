@@ -1,0 +1,36 @@
+{
+  "enabled": true,
+  "title": "Cartão de Crédito",
+  "subtitle": "Pague com Cartão de Crédito ou VR",
+  "buttonText": "Confirmar pedido",
+  "fields": {
+    "numero": {
+      "enabled": true,
+      "label": "Número do Cartão",
+      "mask": "number",
+      "pattern": "xxxx xxxx xxxx xxxx",
+      "maxLength": 16
+    },
+    "dinheiro": {
+      "enabled": true,
+      "label": "Nome do Titular",
+      "mask": "alphanumeric",
+      "pattern": "xxxxxxxxxxxxxxxxxx",
+      "maxLength": 30
+    },
+    "troco": {
+      "enabled": true,
+      "label": "Validade",
+      "mask": "number",
+      "pattern": "xx/xx",
+      "maxLength": 4
+    },
+    "horario": {
+      "enabled": true,
+      "label": "CVV",
+      "mask": "number",
+      "pattern": "xxx",
+      "maxLength": 3
+    }
+  }
+}

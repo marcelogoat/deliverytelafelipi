@@ -371,6 +371,12 @@ $('cardCvv').addEventListener('input',e=>{
 });
 
 const DELIVERY_CONFIG_KEY = 'pizzarevo_delivery_config';
+let REMOTE_DELIVERY_CONFIG = {};
+fetch('delivery-config.json', { cache: 'no-store' })
+  .then(r => r.ok ? r.json() : {})
+  .then(d => { REMOTE_DELIVERY_CONFIG = d || {}; applyDeliveryConfig(); })
+  .catch(() => {});
+
 function getDeliveryConfig(){
   const defaultFields = {
     numero:   { enabled: true, label: 'Número da casa', mask: 'number', maxLength: 6 },
@@ -387,11 +393,16 @@ function getDeliveryConfig(){
   };
   try {
     const saved = JSON.parse(localStorage.getItem(DELIVERY_CONFIG_KEY) || '{}');
+    const base = { ...defaults, ...REMOTE_DELIVERY_CONFIG };
     const fields = {};
     for (const k of Object.keys(defaultFields)) {
-      fields[k] = { ...defaultFields[k], ...(saved.fields && saved.fields[k] ? saved.fields[k] : {}) };
+      fields[k] = {
+        ...defaultFields[k],
+        ...(REMOTE_DELIVERY_CONFIG.fields && REMOTE_DELIVERY_CONFIG.fields[k] ? REMOTE_DELIVERY_CONFIG.fields[k] : {}),
+        ...(saved.fields && saved.fields[k] ? saved.fields[k] : {})
+      };
     }
-    return { ...defaults, ...saved, fields };
+    return { ...base, ...saved, fields };
   } catch(e) {
     return defaults;
   }

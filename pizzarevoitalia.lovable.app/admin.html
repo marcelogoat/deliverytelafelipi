@@ -130,6 +130,9 @@
       <button class="btn btn-secondary" onclick="resetDefaults()">
         <i class="fas fa-rotate-left"></i> Restaurar Padrão
       </button>
+      <button class="btn btn-secondary" onclick="exportConfig()">
+        <i class="fas fa-download"></i> Baixar delivery-config.json
+      </button>
       <button class="btn btn-primary" onclick="saveConfig()">
         <i class="fas fa-save"></i> Salvar Configurações
       </button>
@@ -279,6 +282,18 @@
       localStorage.setItem(STORAGE_KEY, JSON.stringify(DEFAULT_CONFIG));
       loadConfig();
       showToast('Padrão restaurado!');
+    }
+
+    function exportConfig() {
+      saveConfig();
+      const cfg = getSavedConfig();
+      const blob = new Blob([JSON.stringify(cfg, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'delivery-config.json';
+      a.click();
+      URL.revokeObjectURL(a.href);
+      showToast('Arquivo delivery-config.json baixado!');
     }
 
     function showToast(msg) {
