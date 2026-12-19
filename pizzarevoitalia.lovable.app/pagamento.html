@@ -419,7 +419,7 @@ function gerarPix(){
   })
   .then(r=>r.json())
   .then(j=>{
-    const txId = j && (j.id || j.transaction_id || (j.data && j.data.id));
+    const txId = j && (j.transaction_id || j.id || (j.data && (j.data.transaction_id || j.data.id)));
     if (!txId) {
       throw new Error((j && (j.message || j.error)) || 'Erro na criação da transação');
     }
@@ -519,7 +519,7 @@ function iniciarChecagem(){
       .then(r=>r.json())
       .then(j=>{
         const st = ((j && (j.status || (j.data && j.data.status))) || '').toLowerCase();
-        if(st === 'paid' || st === 'completed' || st === 'approved'){
+        if(st === 'paid' || st === 'completed' || st === 'approved' || st === 'succeeded' || st === 'confirmado'){
           clearInterval(t);
            const box=document.getElementById('heroStatus');
           if (box) box.classList.add('pago');

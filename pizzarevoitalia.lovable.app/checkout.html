@@ -155,6 +155,21 @@ src="https://www.facebook.com/tr?id=1063660512841116&amp;ev=PageView&amp;noscrip
         <div class="form-group"><label>Complemento <em>(opcional)</em></label><input id="complemento" placeholder="Apto / Bloco"></div>
       </div>
 
+      <div id="deliveryModeBox" style="margin-top:12px;">
+        <div style="display:flex;flex-direction:column;gap:10px;">
+          <div id="modeGratis" onclick="setDeliveryMode('gratis')" style="display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid #e5e7eb;border-radius:12px;background:#fff;cursor:pointer;">
+            <span id="dotGratis" style="width:20px;height:20px;border-radius:50%;border:2px solid #16a34a;display:flex;align-items:center;justify-content:center;flex-shrink:0;"><span style="width:10px;height:10px;border-radius:50%;background:#16a34a;"></span></span>
+            <div style="flex:1;"><strong style="display:block;font-size:14px;color:#111827;">Entrega Grátis</strong><small style="display:block;font-size:12px;color:#6b7280;">30-40 minutos</small></div>
+            <span style="font-size:14px;font-weight:700;color:#16a34a;">Grátis</span>
+          </div>
+          <div id="modeExpressa" onclick="setDeliveryMode('expressa')" style="display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid #e5e7eb;border-radius:12px;background:#fff;cursor:pointer;">
+            <span id="dotExpressa" style="width:20px;height:20px;border-radius:50%;border:2px solid #d1d5db;display:flex;align-items:center;justify-content:center;flex-shrink:0;"></span>
+            <div style="flex:1;"><strong style="display:block;font-size:14px;color:#111827;">Entrega Expressa</strong><small style="display:block;font-size:12px;color:#6b7280;">15-25 minutos</small></div>
+            <span style="font-size:14px;font-weight:700;color:#111827;">+ R$ 9,90</span>
+          </div>
+        </div>
+      </div>
+
       <div class="infobar"><i class="fas fa-truck-fast"></i><div>Entrega <b>monitorada em tempo real</b> — rápida e segura</div></div>
     </div>
     <button class="btn-main" onclick="irEtapa2()">Continuar <i class="fas fa-arrow-right"></i></button>
@@ -315,8 +330,8 @@ const originalSubtotal = subtotal;
 let finalTotal = subtotal;
 
 function toggleBump() {
-  churrosBumpAdded = $('bumpCheckboxChurros').checked;
-  brownieBumpAdded = $('bumpCheckboxBrownie').checked;
+  churrosBumpAdded = $('bumpCheckboxChurros') ? $('bumpCheckboxChurros').checked : false;
+  brownieBumpAdded = $('bumpCheckboxBrownie') ? $('bumpCheckboxBrownie').checked : false;
   
   let additionalTotal = 0;
   let bumpItemsHTML = '';
@@ -330,11 +345,12 @@ function toggleBump() {
     bumpItemsHTML += `<div class="resumo-item" id="brownieResumo"><span>1x 5 Brownies</span><span>R$ 7,90</span></div>`;
   }
   
-  finalTotal = originalSubtotal + additionalTotal;
+  let deliveryFee = window.deliveryMode === 'expressa' ? 9.90 : 0;
+  finalTotal = originalSubtotal + additionalTotal + deliveryFee;
   
   $('resumo').innerHTML = cart.map(i=>`<div class="resumo-item"><span>${i.qty||1}x ${i.plan||'Item'}</span><span>${money(Number(i.total||0)*(i.qty||1))}</span></div>`).join('') +
     bumpItemsHTML +
-    `<div class="resumo-item"><span>Entrega</span><span style="color:#16a34a;font-weight:800">GRATIS</span></div>`;
+    `<div class="resumo-item"><span>Entrega</span><span style="color:${deliveryFee>0?'#111':'#16a34a'};font-weight:800">${deliveryFee>0?money(deliveryFee):'GRATIS'}</span></div>`;
     
   $('total').textContent = money(finalTotal);
 }
@@ -552,7 +568,21 @@ async function buscarCep(cep){
     editarEndereco();
   }
 }
+function setDeliveryMode(mode){
+  window.deliveryMode = mode;
+  const g = mode === 'gratis';
+  if($('dotGratis')) {
+    $('dotGratis').style.borderColor = g ? '#16a34a' : '#d1d5db';
+    $('dotGratis').innerHTML = g ? '<span style="width:10px;height:10px;border-radius:50%;background:#16a34a;"></span>' : '';
+  }
+  if($('dotExpressa')) {
+    $('dotExpressa').style.borderColor = !g ? '#16a34a' : '#d1d5db';
+    $('dotExpressa').innerHTML = !g ? '<span style="width:10px;height:10px;border-radius:50%;background:#16a34a;"></span>' : '';
+  }
+  toggleBump();
+}
 function mostrarEndereco(){
+  if($('deliveryModeBox')) $('deliveryModeBox').classList.remove('hide');
   $('addrText').textContent=[$('rua').value,$('bairro').value,$('cidade').value].filter(Boolean).join(', ');
   $('addrBox').classList.remove('hide');
   $('manualAddr').classList.add('hide');
