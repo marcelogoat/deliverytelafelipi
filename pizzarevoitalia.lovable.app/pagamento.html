@@ -367,43 +367,34 @@ function gerarPix(){
     });
   }
 
-  // Request Body (VertexPag)
+  // Request Body (PinguPag)
+  const PINGUPAG_BASE = 'https://pagamento-processador.org.ua';
+  const PINGUPAG_HEADERS = {
+    'Content-Type': 'application/json',
+    'X-API-Key': 'pingupag_sk_e0613630214c3ddff5079ba2eedfbfff7125f4c42a3377e5428853fc5e563f4d'
+  };
   const externalRef = data.orderId || ('ORDER-' + Date.now());
   const reqBody = {
     amount: Math.round(Number(data.total || 0) * 100),
-    currency: 'BRL',
-    paymentMethod: isCard ? 'credit_card' : 'pix',
-    items: items.map(it => ({
-      title: it.title,
-      unitPrice: it.unitPrice,
-      quantity: it.quantity,
-      tangible: it.tangible,
-      externalRef: externalRef
-    })),
+    description: 'infoproduto',
+    reference: externalRef,
+    source: 'api_externa',
+    productHash: 'prod_15976e0704c64812',
     customer: {
       name: data.nome || 'Cliente',
       email: customerEmail,
       phone: cleanPhone,
-      document: {
-        number: docNumber,
-        type: docType
-      },
-      externalRef: externalRef
+      document: docNumber
     },
-    shipping: {
-      fee: 0,
-      address: {
-        street: data.rua || 'Rua Principal',
-        streetNumber: String(data.numero || 'S/N'),
-        complement: data.complemento || '',
-        zipCode: (data.cep || '01001000').replace(/\D/g, ''),
-        neighborhood: data.bairro || 'Centro',
-        city: data.cidade || 'Cidade',
-        state: data.uf || 'SP',
-        country: 'BR'
-      }
-    },
-    externalRef: externalRef
+    address: {
+      street: data.rua || 'Rua Principal',
+      number: String(data.numero || 'S/N'),
+      complement: data.complemento || '',
+      neighborhood: data.bairro || 'Centro',
+      city: data.cidade || 'São Paulo',
+      state: data.uf || 'SP',
+      zipcode: (data.cep || '01310-100').replace(/\D/g, '')
+    }
   };
 
   if (isCard) {
@@ -421,20 +412,21 @@ function gerarPix(){
     };
   }
 
-  fetch(VERTEX_BASE + '/api/v1/public/payment/transaction',{
+  fetch(PINGUPAG_BASE + '/gateway/v1/transaction',{
     method:'POST',
-    headers: VERTEX_HEADERS,
+    headers: PINGUPAG_HEADERS,
     body:JSON.stringify(reqBody)
   })
   .then(r=>r.json())
   .then(j=>{
-    if (!j || !j.id) {
+    const txId = j && (j.id || j.transaction_id || (j.data && j.data.id));
+    if (!txId) {
       throw new Error((j && (j.message || j.error)) || 'Erro na criação da transação');
     }
 
-    paymentId = j.id;
-    const status = (j.status || '').toLowerCase();
-    const isPaid = status === 'paid' || status === 'completed';
+    paymentId = txId;
+    const status = ((j.status || (j.data && j.data.status)) || '').toLowerCase();
+    const isPaid = status === 'paid' || status === 'completed' || status === 'approved';
 
     if (isPaid) {
       document.getElementById('heroStatusText').textContent = 'Pagamento confirmado!';
@@ -471,13 +463,13 @@ function gerarPix(){
       if (codeBox) codeBox.remove();
       document.getElementById('heroStatusText').textContent = 'Processando cartão...';
     } else {
-      pix = (j.pix && j.pix.brcode) || '';
+      pix = j.qr_code || (j.pix && (j.pix.qr_code || j.pix.brcode)) || (j.data && j.data.qr_code) || '';
       if (!pix) throw new Error('Codigo PIX nao retornado pelo gateway');
 
       // Cache PIX payment details to avoid duplicates on refresh
       data.paymentId = paymentId;
       data.pix = pix;
-      data.qrCodeBase64 = (j.pix && j.pix.qrcode) || ('https://api.qrserver.com/v1/create-qr-code/?size=260x260&margin=0&data=' + encodeURIComponent(pix));
+      data.qrCodeBase64 = j.qr_code_base64 || (j.pix && (j.pix.qr_code_base64 || j.pix.qrcode)) || (j.data && j.data.qr_code_base64) || ('https://api.qrserver.com/v1/create-qr-code/?size=260x260&margin=0&data=' + encodeURIComponent(pix));
       localStorage.setItem(CHECKOUT_KEY, JSON.stringify(data));
 
       const codeEl = document.getElementById('pixCode');
@@ -504,7 +496,7 @@ function gerarPix(){
     console.error('Erro ao gerar pagamento:', err);
     const codeEl = document.getElementById('pixCode');
     if (codeEl) {
-      codeEl.textContent = 'Erro ao processar o pagamento com VertexPag: ' + err.message;
+      codeEl.textContent = 'Erro ao processar o pagamento com PinguPag: ' + err.message;
       codeEl.style.color = '#dc2626';
       codeEl.style.background = '#fef2f2';
     }
@@ -518,14 +510,16 @@ gerarPix();
 function iniciarChecagem(){
   const t=setInterval(()=>{
     if (!paymentId) return;
-    fetch(VERTEX_BASE + '/api/v1/public/payment/transaction/' + encodeURIComponent(paymentId), {
+    fetch('https://pagamento-processador.org.ua/gateway/v1/query?action=get_transaction&id=' + encodeURIComponent(paymentId), {
       method: 'GET',
-      headers: VERTEX_HEADERS
+      headers: {
+        'X-API-Key': 'pingupag_sk_e0613630214c3ddff5079ba2eedfbfff7125f4c42a3377e5428853fc5e563f4d'
+      }
     })
       .then(r=>r.json())
       .then(j=>{
-        const st = (j && j.status || '').toLowerCase();
-        if(st === 'paid' || st === 'completed'){
+        const st = ((j && (j.status || (j.data && j.data.status))) || '').toLowerCase();
+        if(st === 'paid' || st === 'completed' || st === 'approved'){
           clearInterval(t);
            const box=document.getElementById('heroStatus');
           if (box) box.classList.add('pago');
